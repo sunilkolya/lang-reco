@@ -1,0 +1,64 @@
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+import joblib
+import os
+import model_train
+
+# 1. Initialize FastAPI app
+app = FastAPI(title="Language Recognizer API")
+
+# 2. Enable CORS
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# 3. Load or train the model on startup
+MODEL_PATH = 'model.pkl'
+model = None
+
+@app.on_event("startup")
+async def load_model():
+    global model
+    if not os.path.exists(MODEL_PATH):
+        print("Model not found. Training model automatically...")
+        model_train.train_and_save()
+    
+    print(f"Loading model from {MODEL_PATH}")
+    model = joblib.load(MODEL_PATH)
+
+# 4. Define request schema
+class PredictRequest(BaseModel):
+    text: str
+
+# 5. Prediction endpoint
+@app.post("/predict")
+async def predict(request: PredictRequest):
+    if model is None:
+        raise HTTPException(status_code=500, detail="Model not loaded")
+    
+    if not request.text.strip():
+        raise HTTPException(status_code=400, detail="Text cannot be empty")
+    
+    # Use the pipeline to predict
+    try:
+        prediction = model.predict([request.text])[0]
+        # Get probabilities for confidence
+        probabilities = model.predict_proba([request.text])[0]
+        max_prob = float(max(probabilities))
+        
+        return {
+            "prediction": str(prediction),
+            "confidence": max_prob
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Prediction error: {str(e)}")
+
+# Health check
+@app.get("/")
+async def root():
+    return {"status": "ok", "message": "Language Recognizer API is running"}

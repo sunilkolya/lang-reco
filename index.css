@@ -1,0 +1,247 @@
+import { useState } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
+import { Languages, Search, Info, RotateCcw, CheckCircle2, AlertCircle, History } from 'lucide-react';
+
+interface Prediction {
+  prediction: string;
+  confidence: number;
+}
+
+interface HistoryItem {
+  id: string;
+  text: string;
+  prediction: string;
+  confidence: number;
+  timestamp: number;
+}
+
+export default function App() {
+  const [text, setText] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [prediction, setPrediction] = useState<Prediction | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [history, setHistory] = useState<HistoryItem[]>([]);
+
+  const supportedLanguages = [
+    { name: 'English', code: 'EN' },
+    { name: 'Spanish', code: 'ES' },
+    { name: 'French', code: 'FR' },
+    { name: 'German', code: 'DE' },
+    { name: 'Italian', code: 'IT' },
+    { name: 'Portuguese', code: 'PT' },
+    { name: 'Hindi', code: 'HI' },
+    { name: 'Bengali', code: 'BN' },
+    { name: 'Tamil', code: 'TA' },
+    { name: 'Telugu', code: 'TE' },
+    { name: 'Marathi', code: 'MR' },
+  ];
+
+  const handlePredict = async () => {
+    if (!text.trim()) return;
+
+    setLoading(true);
+    setError(null);
+    try {
+      const response = await fetch('/api/predict', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to detect language. Make sure the backend is running.');
+      }
+
+      const data = await response.json();
+      setPrediction(data);
+      
+      // Add to history
+      const newItem: HistoryItem = {
+        id: Math.random().toString(36).substr(2, 9),
+        text: text.slice(0, 50) + (text.length > 50 ? '...' : ''),
+        prediction: data.prediction,
+        confidence: data.confidence,
+        timestamp: Date.now(),
+      };
+      setHistory(prev => [newItem, ...prev].slice(0, 5));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'An unknown error occurred');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleReset = () => {
+    setText('');
+    setPrediction(null);
+    setError(null);
+  };
+
+  return (
+    <div className="h-screen w-full flex flex-col bg-[#F8FAFC] text-[#1E293B] font-sans overflow-hidden">
+      {/* Header */}
+      <header className="h-16 border-b border-[#E2E8F0] bg-white px-8 flex items-center justify-between shrink-0">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 bg-[#3B82F6] rounded flex items-center justify-center text-white font-bold">L</div>
+          <h1 className="text-xl font-semibold tracking-tight text-[#0F172A]">LinguistML <span className="text-[#64748B] font-normal text-sm ml-2 px-2 py-0.5 border border-[#E2E8F0] rounded">v1.1.0</span></h1>
+        </div>
+        <div className="flex items-center gap-6">
+          <div className="flex flex-col items-end text-right">
+            <span className="text-[10px] uppercase font-bold text-[#94A3B8] tracking-widest">Engine Status</span>
+            <span className="text-xs font-medium text-[#10B981] flex items-center gap-1.5 justify-end">
+              <span className="w-2 h-2 bg-[#10B981] rounded-full animate-pulse"></span> Operational
+            </span>
+          </div>
+          <div className="h-8 w-px bg-[#E2E8F0]"></div>
+          <div className="flex gap-2">
+            <button className="px-3 py-1.5 text-xs font-semibold bg-white border border-[#E2E8F0] rounded shadow-sm hover:bg-gray-50 transition-colors">Docs</button>
+            <button className="px-3 py-1.5 text-xs font-semibold bg-[#0F172A] text-white rounded shadow-sm hover:opacity-90 transition-opacity">Export Data</button>
+          </div>
+        </div>
+      </header>
+
+      <main className="flex-1 flex overflow-hidden">
+        {/* Sidebar */}
+        <aside className="w-72 border-r border-[#E2E8F0] bg-[#FFFFFF] p-6 flex flex-col gap-8 shrink-0 overflow-y-auto">
+          <div>
+            <h3 className="text-[11px] font-bold text-[#94A3B8] uppercase tracking-wider mb-4 leading-none">Supported Languages</h3>
+            <ul className="space-y-2.5">
+              {supportedLanguages.map((lang) => (
+                <li key={lang.code} className="flex items-center justify-between text-sm group">
+                  <span className="flex items-center gap-2 font-medium text-[#475569] group-hover:text-[#3B82F6] transition-colors">
+                    <span className="w-1.5 h-1.5 bg-[#3B82F6] rounded-full"></span> {lang.name}
+                  </span>
+                  <span className="text-[10px] font-mono text-[#94A3B8]">{lang.code}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div className="mt-auto p-4 bg-[#F1F5F9] rounded-lg border border-[#E2E8F0]">
+            <h4 className="text-xs font-bold text-[#475569] mb-1">Inference Engine</h4>
+            <div className="text-sm font-semibold text-[#0F172A]">MultinomialNB</div>
+            <p className="text-[10px] text-[#64748B] mt-2">Naive Bayes classifier with Char-Level tf-idf vectorization.</p>
+          </div>
+        </aside>
+
+        {/* Content Area */}
+        <section className="flex-1 flex flex-col p-8 gap-6 overflow-y-auto">
+          <div className="flex-1 flex flex-col gap-4 min-h-[300px]">
+            <div className="flex items-center justify-between">
+              <label className="text-sm font-semibold text-[#334155]">Input Analysis Corridor</label>
+              <span className="text-xs text-[#64748B] font-mono">Length: {text.length} chars</span>
+            </div>
+            <div className="flex-1 relative">
+              <textarea
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder="Enter text here (e.g., नमस्कार, আপনি কেমন আছেন?)..."
+                className="w-full h-full p-6 bg-white border border-[#CBD5E1] rounded-xl shadow-sm text-lg leading-relaxed text-[#1E293B] resize-none focus:outline-none focus:ring-2 focus:ring-[#3B82F6]/20 focus:border-[#3B82F6] transition-all"
+              />
+              <div className="absolute bottom-4 right-4 flex gap-2">
+                <button 
+                  onClick={handleReset}
+                  className="px-4 py-2 bg-[#F8FAFC] border border-[#E2E8F0] rounded-lg text-xs font-semibold hover:bg-white hover:border-[#CBD5E1] transition-all"
+                >
+                  Clear
+                </button>
+                <button 
+                  onClick={handlePredict}
+                  disabled={loading || !text.trim()}
+                  className={`px-6 py-2 bg-[#3B82F6] text-white rounded-lg text-xs font-semibold shadow-md transition-all active:scale-95 ${
+                    loading || !text.trim() ? 'opacity-50 cursor-not-allowed' : 'hover:bg-[#2563EB] hover:shadow-lg'
+                  }`}
+                >
+                  {loading ? 'Running...' : 'Run Inference'}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Results Area */}
+          <div className="h-64 flex gap-6 shrink-0">
+            <div className="flex-1 bg-white border border-[#E2E8F0] rounded-xl p-6 shadow-sm overflow-hidden flex flex-col">
+              <h3 className="text-[11px] font-bold text-[#94A3B8] uppercase tracking-wider mb-4">Primary Classification</h3>
+              <AnimatePresence mode="wait">
+                {prediction ? (
+                  <motion.div
+                    key="result"
+                    initial={{ opacity: 0, x: -10 }}
+                    animate={{ opacity: 1, x: 0 }}
+                    exit={{ opacity: 0, x: 10 }}
+                    className="flex-1 flex flex-col justify-center"
+                  >
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="text-4xl font-bold text-[#0F172A]">{prediction.prediction}</div>
+                        <div className="text-sm text-[#10B981] font-medium mt-1">Match Confidence: {prediction.confidence.toFixed(3)}</div>
+                      </div>
+                      <div className="w-20 h-20 rounded-full border-8 border-[#3B82F6] flex items-center justify-center font-bold text-[#3B82F6] text-xl bg-[#3B82F6]/5">
+                        {supportedLanguages.find(l => l.name === prediction.prediction)?.code || '??'}
+                      </div>
+                    </div>
+                  </motion.div>
+                ) : (
+                  <div className="flex-1 flex items-center justify-center text-sm text-[#94A3B8] italic">
+                    {loading ? 'Awaiting output...' : 'Input text to classify'}
+                  </div>
+                )}
+              </AnimatePresence>
+              <div className="mt-4 grid grid-cols-2 gap-4 border-t border-[#F1F5F9] pt-4">
+                <div>
+                  <div className="text-[10px] text-[#94A3B8] uppercase tracking-wide">Status</div>
+                  <div className="text-xs font-semibold text-[#475569]">{loading ? 'Processing' : prediction ? 'Confirmed' : 'Standby'}</div>
+                </div>
+                <div>
+                  <div className="text-[10px] text-[#94A3B8] uppercase tracking-wide">Script</div>
+                  <div className="text-xs font-semibold text-[#475569]">Auto-Detected</div>
+                </div>
+              </div>
+            </div>
+
+            <div className="w-80 bg-[#0F172A] rounded-xl p-6 shadow-xl text-white flex flex-col">
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-[11px] font-bold text-[#475569] uppercase tracking-wider">Analysis Logs</h3>
+                <History size={14} className="text-[#475569]" />
+              </div>
+              <div className="flex-1 space-y-3 overflow-y-auto pr-1 custom-scrollbar">
+                {history.length > 0 ? (
+                  history.map((item) => (
+                    <div key={item.id} className="border-l-2 border-[#1E293B] pl-3 py-1">
+                      <div className="flex justify-between items-center mb-0.5">
+                        <span className="text-[10px] font-bold text-[#3B82F6]">{item.prediction}</span>
+                        <span className="text-[9px] text-[#475569]">{(item.confidence * 100).toFixed(0)}%</span>
+                      </div>
+                      <p className="text-[10px] text-[#64748B] line-clamp-1 italic">"{item.text}"</p>
+                    </div>
+                  ))
+                ) : (
+                  <div className="h-full flex items-center justify-center text-[10px] text-[#475569] uppercase tracking-widest">
+                    Empty Queue
+                  </div>
+                )}
+              </div>
+              <div className="mt-4 pt-4 border-t border-[#1E293B] text-[9px] text-[#475569] italic flex items-center gap-2">
+                <Info size={10} />
+                ML Inference processing complete.
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      {/* Footer */}
+      <footer className="h-8 bg-[#F1F5F9] border-t border-[#E2E8F0] px-8 flex items-center justify-between text-[10px] font-medium text-[#64748B] shrink-0">
+        <div className="flex gap-6">
+          <span className="flex items-center gap-1.5 text-[#1E293B]"><span className="w-1.5 h-1.5 bg-[#3B82F6] rounded-full animate-pulse"></span> Mode: Naive Bayes</span>
+          <span>Dictionary: 11 Languages</span>
+          <span>Latency: ~12ms</span>
+        </div>
+        <div className="flex gap-4">
+          <span>User: {loading ? 'system' : 'active'}</span>
+          <span className="font-mono">BUILD_READY: 2024.Q4</span>
+        </div>
+      </footer>
+    </div>
+  );
+}

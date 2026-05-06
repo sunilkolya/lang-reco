@@ -1,0 +1,168 @@
+import joblib
+import numpy as np
+from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.naive_bayes import MultinomialNB
+from sklearn.pipeline import Pipeline
+import os
+
+# 1. Dataset - A small collection of sentences in different languages
+# Format: (text, language_label)
+data = [
+    # English
+    ("Hello, how are you today?", "English"),
+    ("I love learning about machine learning and artificial intelligence.", "English"),
+    ("The weather is quite lovely this afternoon.", "English"),
+    ("Let's go for a walk in the park.", "English"),
+    ("Would you like to have some tea with me?", "English"),
+    ("Python is a versatile programming language used for data science.", "English"),
+    ("The quick brown fox jumps over the lazy dog.", "English"),
+    ("I am reading a very interesting book about history.", "English"),
+    ("Can you help me find the nearest train station?", "English"),
+    ("We should meet up tomorrow for lunch.", "English"),
+    
+    # Spanish
+    ("Hola, ¿cómo estás hoy?", "Spanish"),
+    ("Me encanta aprender sobre el aprendizaje automático.", "Spanish"),
+    ("El clima está muy agradable esta tarde.", "Spanish"),
+    ("Vamos a dar un paseo por el parque.", "Spanish"),
+    ("¿Te gustaría tomar un té conmigo?", "Spanish"),
+    ("Python es un lenguaje de programación versátil.", "Spanish"),
+    ("El veloz zorro marrón salta sobre el perro perezoso.", "Spanish"),
+    ("Estoy leyendo un libro muy interesante sobre historia.", "Spanish"),
+    ("¿Puedes ayudarme a encontrar la estación de tren más cercana?", "Spanish"),
+    ("Deberíamos encontrarnos mañana para almorzar.", "Spanish"),
+    
+    # French
+    ("Bonjour, comment allez-vous aujourd'hui ?", "French"),
+    ("J'adore en savoir plus sur l'apprentissage automatique.", "French"),
+    ("Le temps est très agréable cet après-midi.", "French"),
+    ("Allons nous promener dans le parc.", "French"),
+    ("Aimeriez-vous prendre un thé avec moi ?", "French"),
+    ("Python est un langage de programmation polyvalent.", "French"),
+    ("Le renard brun rapide saute par-dessus le chien paresseux.", "French"),
+    ("Je lis un livre très intéressant sur l'histoire.", "French"),
+    ("Pouvez-vous m'aider à trouver la gare la plus proche ?", "French"),
+    ("Nous devrions nous retrouver demain pour le déjeuner.", "French"),
+    
+    # German
+    ("Hallo, wie geht es dir heute?", "German"),
+    ("Ich liebe es, etwas über maschinelles Lernen zu lernen.", "German"),
+    ("Das Wetter ist heute Nachmittag recht angenehm.", "German"),
+    ("Lass uns im Park spazieren gehen.", "German"),
+    ("Möchten Sie mit mir einen Tee trinken?", "German"),
+    ("Python ist eine vielseitige Programmiersprache.", "German"),
+    ("Der schnelle braune Fuchs springt über den faulen Hund.", "German"),
+    ("Ich lese ein sehr interessantes Buch über Geschichte.", "German"),
+    ("Können Sie mir helfen, den nächsten Bahnhof zu finden?", "German"),
+    ("Wir sollten uns morgen zum Mittagessen treffen.", "German"),
+    
+    # Italian
+    ("Ciao, come stai oggi?", "Italian"),
+    ("Amo imparare il machine learning e l'intelligenza artificiale.", "Italian"),
+    ("Il tempo è molto piacevole questo pomeriggio.", "Italian"),
+    ("Andiamo a fare una passeggiata nel parco.", "Italian"),
+    ("Ti piacerebbe prendere un tè con me?", "Italian"),
+    ("Python è un linguaggio di programmazione versatile.", "Italian"),
+    ("La veloce volpe marrone salta sopra il cane pigro.", "Italian"),
+    ("Sto leggendo un libro molto interessante sulla storia.", "Italian"),
+    ("Puoi aiutarmi a trovare la stazione ferroviaria più vicina?", "Italian"),
+    ("Dovremmo incontrarci domani per pranzo.", "Italian"),
+    
+    # Portuguese
+    ("Olá, como você está hoje?", "Portuguese"),
+    ("Eu adoro aprender sobre aprendizado de máquina.", "Portuguese"),
+    ("O tempo está muito agradável esta tarde.", "Portuguese"),
+    ("Vamos dar um passeio no parque.", "Portuguese"),
+    ("Você gostaria de tomar um chá comigo?", "Portuguese"),
+    ("Python é uma linguagem de programação versátil.", "Portuguese"),
+    ("A rápida raposa marrom pula sobre o cão preguiçoso.", "Portuguese"),
+    ("Estou lendo um livro muito interessante sobre história.", "Portuguese"),
+    ("Você pode me ayudar a encontrar a estação de trem mais próxima?", "Portuguese"),
+    ("Deveríamos nos encontrar amanhã para almoçar.", "Portuguese"),
+    
+    # Hindi
+    ("नमस्ते, आप आज कैसे हैं?", "Hindi"),
+    ("मुझे मशीन लर्निंग के बारे में सीखना पसंद है।", "Hindi"),
+    ("आज दोपहर मौसम काफी सुहावना है।", "Hindi"),
+    ("चلو पार्क में टहलने चलते हैं।", "Hindi"),
+    ("क्या आप मेरे साथ चाय पीना चाहेंगे?", "Hindi"),
+    ("पायथन एक बहुमुखी प्रोग्रामिंग भाषा है।", "Hindi"),
+    ("तेज भूरी लोमड़ी आलसी कुत्ते के ऊपर से कूद गई।", "Hindi"),
+    ("मैं इतिहास के बारे में एक बहुत ही दिलचस्प किताब पढ़ रहा हूँ।", "Hindi"),
+    ("क्या आप मुझे नजदीकी रेलवे स्टेशन खोजने में मदद कर सकते हैं?", "Hindi"),
+    ("हमें कल दोपहर के भोजन के लिए मिलना चाहिए।", "Hindi"),
+
+    # Bengali
+    ("হ্যালো, আপনি আজ কেমন আছেন?", "Bengali"),
+    ("আমি মেশিন লার্নিং সম্পর্কে জানতে ভালোবাসি।", "Bengali"),
+    ("আজ বিকেলে আবহাওয়া বেশ মনোরম।", "Bengali"),
+    ("চলুন পার্কে হাঁটতে যাই।", "Bengali"),
+    ("আপনি কি আমার সাথে চা খেতে চান?", "Bengali"),
+    ("পাইথন একটি বহুমুখী প্রোগ্রামিং ভাষা।", "Bengali"),
+    ("দ্রুত বাদামী শেয়াল অলস কুকুরের ওপর দিয়ে লাফ দিল।", "Bengali"),
+    ("আমি ইতিহাস সম্পর্কে একটি খুব আকর্ষণীয় বই পড়ছি।", "Bengali"),
+    ("আপনি কি আমাকে নিকটতম ট্রেন স্টেশন খুঁজে পেতে সাহায্য করতে পারেন?", "Bengali"),
+    ("আমাদের আগামীকাল দুপুরের খাবারের জন্য দেখা করা উচিত।", "Bengali"),
+
+    # Tamil
+    ("வணக்கம், இன்று நீங்கள் எப்படி இருக்கிறீர்கள்?", "Tamil"),
+    ("இயந்திர கற்றல் பற்றி அறிய நான் விரும்புகிறேன்.", "Tamil"),
+    ("இன்று மதியம் வானிலை மிகவும் அருமையாக உள்ளது.", "Tamil"),
+    ("பூங்காவில் நடைப்பயிற்சி செல்வோம்.", "Tamil"),
+    ("நீங்கள் என்னுடன் தேநீர் அருந்த விரும்புகிறீர்களா?", "Tamil"),
+    ("பைதான் ஒரு பல்துறை நிரலாக்க மொழி.", "Tamil"),
+    ("வேகமான பழுப்பு நிற நரி சோம்பேறி நாயின் மேல் குதித்தது.", "Tamil"),
+    ("வரலாறு பற்றிய ஒரு சுவாரஸ்யமான புத்தகத்தை நான் படித்துக்கொண்டிருக்கிறேன்.", "Tamil"),
+    ("அருகிலுள்ள ரயில் நிலையத்தைக் கண்டறிய எனக்கு உதவ முடியுமா?", "Tamil"),
+    ("நாளை மதிய உணவிற்கு நாம் சந்திக்க வேண்டும்.", "Tamil"),
+
+    # Telugu
+    ("నమస్కారం, మీరు ఈరోజు ఎలా ఉన్నారు?", "Telugu"),
+    ("నేను మెషిన్ లెర్నింగ్ గురించి తెలుసుకోవడానికి ఇష్టపడతాను.", "Telugu"),
+    ("ఈ మధ్యాహ్నం వాతావరణం చాలా ఆహ్లాదకరంగా ఉంది.", "Telugu"),
+    ("పార్క్ లో నడవడానికి వెళ్దాం.", "Telugu"),
+    ("మీరు నాతో టీ తాగాలనుకుంటున్నారా?", "Telugu"),
+    ("పైథాన్ ఒక బహుముఖ ప్రోగ్రామింగ్ భాష.", "Telugu"),
+    ("వేగవంతమైన గోధుమ రంగు నక్క సోమరి కుక్క మీదుగా దూకింది.", "Telugu"),
+    ("నేను చరిత్ర గురించి చాలా ఆసక్తికరమైన పుస్తకాన్ని చదువుతున్నాను.", "Telugu"),
+    ("దగ్గరలోని రైల్వే స్టేషన్‌ను కనుగొనడంలో మీరు నాకు సహాయం చేయగలరా?", "Telugu"),
+    ("మనం రేపు మధ్యాహ్నం భోజనానికి కలవాలి.", "Telugu"),
+
+    # Marathi
+    ("नमस्कार, आज तुम्ही कसे आहात?", "Marathi"),
+    ("मला मशीन लर्निंगबद्दल शिकायला आवडते.", "Marathi"),
+    ("आज दुपारी हवाমান खूप छान आहे.", "Marathi"),
+    ("चला बागेत फिरायला जाऊया.", "Marathi"),
+    ("तुम्हाला माझ्यासोबत चहा घ्यायला आवडेल का?", "Marathi"),
+    ("पायथन ही एक अष्टपैलू प्रोग्रामिंग भाषा आहे.", "Marathi"),
+    ("चपळ तपकिरी कोल्हा आळशी कुत्र्यावरून उडी मारतो.", "Marathi"),
+    ("मी इतिहासाबद्दल एक अतिशय मनोरंजक पुस्तक वाचत आहे.", "Marathi"),
+    ("जवळचे रेल्वे स्टेशन शोधण्यात तुम्ही मला मदत करू शकता का?", "Marathi"),
+    ("आपण उद्या दुपारी जेवणासाठी भेटले पाहिजे.", "Marathi")
+]
+
+def train_and_save():
+    # 2. Preparation - Split the data into text and labels
+    texts = [item[0] for item in data]
+    labels = [item[1] for item in data]
+    
+    # 3. Model Pipeline - Tokenization (3-grams) + Naive Bayes Classifier
+    # ngram_range=(1, 3) captures characters and short sequences which are great for language detection
+    pipeline = Pipeline([
+        ('vectorizer', CountVectorizer(analyzer='char', ngram_range=(1, 3))),
+        ('classifier', MultinomialNB())
+    ])
+    
+    # 4. Training
+    pipeline.fit(texts, labels)
+    
+    # 5. Accuracy check (on the training data for this simple example)
+    accuracy = pipeline.score(texts, labels)
+    print(f"Model trained successfully! Training accuracy: {accuracy * 100:.2f}%")
+    
+    # 6. Save the model
+    joblib.dump(pipeline, 'model.pkl')
+    print("Model saved as model.pkl")
+
+if __name__ == "__main__":
+    train_and_save()
